@@ -42,6 +42,8 @@ describe("splitTitle", () => {
     ],
     ["Portfoliomanager Gas; Gas Trader; Contract Negotiator", ["portfoliomanager gas", "gas trader", "contract negotiator"]],
     ["Founder AND CEO", ["founder", "ceo"]],
+    ["Aufsichtsratsmitglied und Co-Founder", ["aufsichtsratsmitglied", "co founder"]],
+    ["Geschäftsführer UND Gesellschafter", ["geschäftsführer", "gesellschafter"]],
     ["Managing Director - Lettings", ["managing director", "lettings"]],
     ["Head of Engineering – Embarked Aviation Support", ["head of engineering", "embarked aviation support"]],
     ["CEO — Acme", ["ceo", "acme"]],
@@ -52,8 +54,9 @@ describe("splitTitle", () => {
     expect(splitTitle(title)).toEqual(parts);
   });
 
-  test("'and' and 'at' split only as whole words", () => {
+  test("'and', 'und' and 'at' split only as whole words", () => {
     expect(splitTitle("Head of Brand, Data Analyst")).toEqual(["head of brand", "data analyst"]);
+    expect(splitTitle("Head of Fundraising, Hundred Units")).toEqual(["head of fundraising", "hundred units"]);
   });
 
   test("a hyphen within a word doesn't split", () => {
