@@ -1,5 +1,7 @@
 import { isPeopleSearchUrl } from "../../utils/restli-query.js";
 import { isRateLimitResponse } from "../../utils/rate-limit.js";
+import { isReadOnlyStep, ranWhileHidden } from "../../utils/page-visibility.js";
+import { randomBetween } from "../../utils/text-utils.js";
 import { TIMING } from "../../constants/config.js";
 
 // An error after which a batch run can't continue (wrong page, page script
@@ -60,25 +62,113 @@ export async function getActiveTab() {
   return tab ?? null;
 }
 
+// The operation driving the tab (a search or the companies export), from
+// beginTabRun to endTabRun, or null: `shouldStop` cancels a pause on a
+// hidden page, `onPause()` / `onResume(pausedMs)` report it, and
+// `onRepeat(action)` reports a reading step repeated after one.
+let run = null;
+// The people-search tab the run works in, once getSearchTab found it.
+let runTabId = null;
+
+// The user stopped the run while it was paused on a hidden page. Fatal, so
+// the company being searched isn't counted as done.
+export class StoppedWhileHiddenError extends FatalError {}
+
+export function beginTabRun({ shouldStop = () => false, onPause = () => {}, onResume = () => {}, onRepeat = () => {} } = {}) {
+  run = { shouldStop, onPause, onResume, onRepeat };
+  runTabId = null;
+}
+
+export function endTabRun() {
+  run = null;
+  runTabId = null;
+}
+
+// The people-search tab: the active one; once a run has found it, that
+// same tab even when another is shown meanwhile (its page steps then wait
+// until it's shown again).
 export async function getSearchTab() {
+  if (run && runTabId !== null) {
+    const tab = await chrome.tabs.get(runTabId).catch(() => null);
+    if (tab && isPeopleSearchUrl(tab.url)) return tab;
+  }
   const tab = await getActiveTab();
   if (!tab || !isPeopleSearchUrl(tab.url)) {
     throw new FatalError("Open a Sales Navigator people search (linkedin.com/sales/search/people) in the active tab");
   }
+  if (run) runTabId = tab.id;
   return tab;
 }
 
-// Checks for LinkedIn's rate limit before and after the step: a step that
-// loaded data may have been refused.
+// The page's { visible, hiddenAt } (page-visibility.js), or null when it
+// can't tell (no page script, or one older than the visibility report).
+async function pageVisibility(tabId) {
+  try {
+    const response = await sendStep(tabId, "visibility", {}, 5000);
+    return response?.ok ? response.result : null;
+  } catch {
+    return null;
+  }
+}
+
+// Waits while the tab's page is hidden (the screen locked, the window
+// minimized, another tab shown), then lets it render before going on.
+export async function waitWhileHidden(tabId) {
+  let visibility = await pageVisibility(tabId);
+  if (!visibility || visibility.visible) return;
+  const since = Date.now();
+  run?.onPause();
+  while (visibility && !visibility.visible) {
+    if (run?.shouldStop()) throw new StoppedWhileHiddenError("Stopped while the Sales Navigator page was hidden");
+    await sleep(TIMING.hiddenPagePollMs);
+    visibility = await pageVisibility(tabId);
+  }
+  run?.onResume(Date.now() - since);
+  await sleep(randomBetween(...TIMING.afterPageShownMs));
+}
+
+// Runs a page step once the page is shown. A step the page was hidden
+// during is repeated when it only reads (its result can't be trusted);
+// another (a click, typing) isn't, its result is returned once the page is
+// shown again. Checks for LinkedIn's rate limit before and after the step:
+// a step that loaded data may have been refused.
 export async function sendToContent(tabId, action, payload = {}, timeout = TIMING.contentStepTimeoutMs) {
   checkRateLimit();
   try {
-    return await sendStep(tabId, action, payload, timeout);
+    for (let attempt = 0; ; attempt++) {
+      await waitWhileHidden(tabId);
+      const startedAt = Date.now();
+      let response = null;
+      let failure = null;
+      try {
+        response = await sendStep(tabId, action, payload, timeout);
+      } catch (error) {
+        if (error instanceof FatalError) throw error;
+        failure = error;
+      }
+      const visibility = response ? response.visibility : await pageVisibility(tabId);
+      if (ranWhileHidden(visibility, startedAt)) {
+        if (isReadOnlyStep(action) && attempt < TIMING.hiddenStepRetries) {
+          run?.onRepeat(action);
+          continue;
+        }
+        await waitWhileHidden(tabId);
+      }
+      if (failure) throw failure;
+      return stepResult(response, action);
+    }
   } finally {
     checkRateLimit();
   }
 }
 
+function stepResult(response, action) {
+  if (!response) throw new Error(`No response to page step "${action}"`);
+  if (!response.ok) throw new Error(response.error);
+  return response.result;
+}
+
+// The page script's raw answer to one step.
 async function sendStep(tabId, action, payload, timeout) {
   let response;
   try {
@@ -93,9 +183,7 @@ async function sendStep(tabId, action, payload, timeout) {
     }
     throw error;
   }
-  if (!response) throw new Error(`No response to page step "${action}"`);
-  if (!response.ok) throw new Error(response.error);
-  return response.result;
+  return response;
 }
 
 // Polls the tab's URL until `predicate(url)` holds; returns that URL.

@@ -531,8 +531,18 @@ if (!window.leadsAutomate.salesSearchInit) {
     return { open: !!panel, panel: panel ? describeElementDetailed(panel) : null };
   }
 
+  // When the page was last hidden (the screen locked, the window minimized,
+  // another tab shown), or null: Sales Navigator doesn't render its results
+  // on a hidden page, so the side panel pauses and repeats what it read then.
+  let hiddenAt = document.hidden ? Date.now() : null;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+  });
+  const pageVisibility = () => ({ visible: document.visibilityState === "visible", hiddenAt });
+
   const handlers = {
     ping: async () => ({ url: location.href }),
+    visibility: async () => pageVisibility(),
     readLeads,
     openLead,
     leadPanelState,
@@ -557,8 +567,8 @@ if (!window.leadsAutomate.salesSearchInit) {
     const handler = handlers[message?.action];
     if (!handler || message.target !== "la:content") return;
     handler(message).then(
-      (result) => sendResponse({ ok: true, result }),
-      (error) => sendResponse({ ok: false, error: error?.message || String(error) })
+      (result) => sendResponse({ ok: true, result, visibility: pageVisibility() }),
+      (error) => sendResponse({ ok: false, error: error?.message || String(error), visibility: pageVisibility() })
     );
     return true;
   });

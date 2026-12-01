@@ -146,6 +146,7 @@ Firefox warns about the Chrome-only manifest keys (`key`, `side_panel`, `minimum
   - read the companies of a company search's results page.
 
   The side panel decides which option to select (`src/utils/company-match.js`). All DOM selectors are in `src/content/selectors.js`; when Sales Navigator's markup changes, update them there.
+- Sales Navigator doesn't render its results on a hidden page (screen locked, window minimized, another tab shown). The content script reports the page's visibility with every step; while the page is hidden a run (searches, companies export) pauses, logged as `Paused`, until the page is shown again, and a reading step the page was hidden during is repeated (`src/utils/page-visibility.js`). Clicks and typing are never repeated. During a run the side panel keeps to the tab it started in, so showing another tab pauses the run instead of stopping it; Stop ends a pause.
 
 ## Chrome Web Store
 

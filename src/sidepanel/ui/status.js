@@ -41,6 +41,8 @@ export const status = {
   error: (text) => finish("error", text),
   warn: (text) => finish("warn", text),
   idle: (text) => finish("idle", text),
+  // The message shown now.
+  text: () => textElement?.textContent ?? "",
   // Updates the message without ending a running operation.
   note(state, text) {
     if (startedAt) {

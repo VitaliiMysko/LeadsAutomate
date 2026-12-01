@@ -2,7 +2,7 @@ import { LEAD_GENERATOR, TIMING } from "../../constants/config.js";
 import { randomBetween } from "../../utils/text-utils.js";
 import { idsForThisBrowser } from "../../utils/extension-ids.js";
 import { localLeadGeneratorIds, withLocalIds } from "../../utils/local-settings.js";
-import { FatalError } from "./tab-service.js";
+import { FatalError, waitWhileHidden } from "./tab-service.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -98,7 +98,11 @@ async function openPanel(id, tabId, log) {
 }
 
 function client(id, tabId) {
-  const step = (action) => request(id, action, tabId, TIMING.leadGeneratorStepTimeoutMs);
+  // Each step once the tab's page is shown: it reads the lead from the page.
+  const step = async (action) => {
+    await waitWhileHidden(tabId);
+    return request(id, action, tabId, TIMING.leadGeneratorStepTimeoutMs);
+  };
   return {
     extract: () => step("extract"),
     generateEmails: () => step("generateEmails"),
