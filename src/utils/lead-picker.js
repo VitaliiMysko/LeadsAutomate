@@ -16,12 +16,13 @@ export function titleWords(value) {
     .trim();
 }
 
-// What separates the titles a lead holds at once: "and", "at" (whole words,
+// What separates the titles a lead holds at once: "and", "und", "at" (whole words,
 // any case), & / | , ( ) [ ] @ ; : + and a dash (- – —) with a space on
 // either side; a hyphen within a word ("Co-Founder") doesn't separate.
 // "Technical Director at Acme" → "Technical Director", "Acme";
+// "Aufsichtsratsmitglied und Co-Founder" → "Aufsichtsratsmitglied", "Co-Founder";
 // "Managing Director - Lettings" → "Managing Director", "Lettings".
-const TITLE_SEPARATOR = /(?<![\p{L}\p{N}])(?:and|at)(?![\p{L}\p{N}])|[&/|,()[\]@;:+]|\s[-–—]|[-–—]\s/iu;
+const TITLE_SEPARATOR = /(?<![\p{L}\p{N}])(?:and|und|at)(?![\p{L}\p{N}])|[&/|,()[\]@;:+]|\s[-–—]|[-–—]\s/iu;
 
 // The separate titles of a lead's job title, compared as titleWords.
 export function splitTitle(leadTitle) {

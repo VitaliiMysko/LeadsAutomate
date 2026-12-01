@@ -18,7 +18,8 @@ import { searchCompany } from "../services/search-runner.js";
 import { selectLeads } from "../services/lead-runner.js";
 import { loadCompanyLogos } from "../services/logo-service.js";
 import { companyIdFromPage } from "../services/company-page-service.js";
-import { FatalError, clearRateLimit } from "../services/tab-service.js";
+import { FatalError, clearRateLimit, beginTabRun, endTabRun } from "../services/tab-service.js";
+import { pauseHandlers } from "./page-pause.js";
 import { startActivity, endActivity, onActivityChange } from "../services/activity.js";
 import { ensureJobTitles, getJobPriorities, COLUMN_COLORS } from "./job-board.js";
 import { countLeadTitlesCompany, recordLeadTitles } from "./lead-titles.js";
@@ -76,6 +77,8 @@ let failedLimit = { enabled: false, value: FAILED_IN_A_ROW.default };
 let busy = false;
 let batchRunning = false;
 let waitingManual = false;
+// Paused on a hidden Sales Navigator page (page-pause.js).
+let pausedHidden = false;
 let stopRequested = false;
 
 function persistQueue() {
@@ -449,7 +452,7 @@ function updateControls() {
   elements.searchButton.disabled = busy || !name;
   elements.searchNextButton.disabled = busy || !(hasNext || recheckDue);
   elements.searchAllButton.disabled = busy || !(hasNext || rechecks.length);
-  elements.stopButton.disabled = !(batchRunning || waitingManual) || stopRequested;
+  elements.stopButton.disabled = !(batchRunning || waitingManual || pausedHidden) || stopRequested;
   elements.prevCompanyButton.disabled = busy || queue.index === 0;
   elements.nextCompanyButton.disabled = busy || !hasNext;
   elements.resetQueueButton.disabled = busy || queue.index === 0;
@@ -619,10 +622,21 @@ async function withBusy(task) {
   if (!startActivity("search")) return;
   stopRequested = false;
   clearRateLimit();
+  beginTabRun(
+    pauseHandlers(
+      () => stopRequested,
+      (paused) => {
+        pausedHidden = paused;
+        updateControls();
+      }
+    )
+  );
   try {
     return await task();
   } finally {
+    endTabRun();
     stopRequested = false;
+    pausedHidden = false;
     endActivity("search");
   }
 }
@@ -815,9 +829,12 @@ async function handleSearchAll() {
 }
 
 function handleStop() {
-  if (!(batchRunning || waitingManual)) return;
+  if (!(batchRunning || waitingManual || pausedHidden)) return;
   stopRequested = true;
-  if (waitingManual) {
+  if (pausedHidden) {
+    log.info("Stop requested: ending the pause, the current company stays next");
+    status.note("running", "Stopping…");
+  } else if (waitingManual) {
     log.info("Stop requested: cancelling the manual choice");
     status.note("running", "Cancelling the manual choice…");
   } else {

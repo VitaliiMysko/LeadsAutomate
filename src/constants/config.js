@@ -33,6 +33,14 @@ export const TIMING = {
   // Upper bound for one Lead generator step: Extract waits for the company's
   // details, read from its LinkedIn page in a background tab.
   leadGeneratorStepTimeoutMs: 120000,
+  // How often a run paused on a hidden Sales Navigator page checks whether
+  // the page is shown again.
+  hiddenPagePollMs: 1000,
+  // Random pause once the page is shown again, for it to render, before the
+  // run goes on.
+  afterPageShownMs: [2000, 4000],
+  // How many times a reading step whose page was hidden meanwhile is repeated.
+  hiddenStepRetries: 3,
 };
 
 // The companion Lead generator extension.
