@@ -2,7 +2,7 @@ import { isCompanySearchUrl, pageOf, urlWithPage } from "../../utils/restli-quer
 import { searchKeyOf, takeCompanies, exportComplete, resultNumber, employeeCountOf } from "../../utils/company-export.js";
 import { TIMING, COMPANIES_PER_PAGE, RESULT_PAGES } from "../../constants/config.js";
 import { randomBetween } from "../../utils/text-utils.js";
-import { getActiveTab, sendToContent, FatalError, RateLimitError } from "./tab-service.js";
+import { getActiveTab, sendToContent, FatalError, RateLimitError, StoppedWhileHiddenError } from "./tab-service.js";
 import { goToPage } from "./results-pages.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -32,7 +32,7 @@ async function waitForCompanyResults(tabId) {
         return (await chrome.tabs.get(tabId)).url;
       }
     } catch (error) {
-      if (error instanceof RateLimitError) throw error;
+      if (error instanceof RateLimitError || error instanceof StoppedWhileHiddenError) throw error;
       lastError = error;
     }
     await sleep(500);

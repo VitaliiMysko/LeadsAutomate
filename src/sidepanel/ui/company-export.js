@@ -9,7 +9,8 @@ import {
 } from "../../utils/company-export.js";
 import { formatDuration } from "../../utils/text-utils.js";
 import { exportCompanies, getCompanySearchTab } from "../services/company-export-runner.js";
-import { clearRateLimit } from "../services/tab-service.js";
+import { clearRateLimit, beginTabRun, endTabRun } from "../services/tab-service.js";
+import { pauseHandlers } from "./page-pause.js";
 import { currentActivity, startActivity, endActivity, onActivityChange } from "../services/activity.js";
 import { loadValue, saveValue } from "../store/storage.js";
 import { downloadCsv } from "./download.js";
@@ -103,6 +104,7 @@ async function run() {
   if (!startActivity("export")) return;
   stopRequested = false;
   clearRateLimit();
+  beginTabRun(pauseHandlers(() => stopRequested));
   const startedAt = Date.now();
   update({ ...state, stopped: null });
   try {
@@ -138,6 +140,7 @@ async function run() {
     if (state.last) log.info(`Last company exported: ${describeLast(state)}; Continue goes on from results page ${state.page}`);
     status.error(`Export stopped at ${state.companies.length} of ${state.target}: ${error.message}`);
   } finally {
+    endTabRun();
     stopRequested = false;
     endActivity("export");
   }

@@ -21,6 +21,7 @@ import {
   FatalError,
   RateLimitError,
   StoppedError,
+  StoppedWhileHiddenError,
   WaitTimeoutError,
 } from "./tab-service.js";
 
@@ -282,7 +283,7 @@ async function waitForFilterReady(tabId) {
         if (ready) return;
       }
     } catch (error) {
-      if (error instanceof RateLimitError) throw error;
+      if (error instanceof RateLimitError || error instanceof StoppedWhileHiddenError) throw error;
       lastError = error;
     }
     await sleep(500);
