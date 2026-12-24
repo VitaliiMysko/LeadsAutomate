@@ -74,6 +74,10 @@ let dailyFound = null;
 // Failed leads in a row after which a company's lead selection stops
 // ({ enabled, value }).
 let failedLimit = { enabled: false, value: FAILED_IN_A_ROW.default };
+// "Leads by hand" in Settings: every search only applies the company filter,
+// as the manual analysis list's own "Leads by hand" does, and Search all is
+// off (it would only move from one company's filter to the next).
+let leadsByHand = false;
 let busy = false;
 let batchRunning = false;
 let waitingManual = false;
@@ -230,6 +234,17 @@ function handleFailedLimitChange() {
   renderFailedLimit();
 }
 
+function handleLeadsByHandChange() {
+  leadsByHand = elements.leadsByHandToggle.checked;
+  saveValue(STORAGE_KEYS.leadsByHand, leadsByHand);
+  log.info(
+    leadsByHand
+      ? "Leads by hand on: searches only apply the company filter, pick the leads yourself (Search all is off)"
+      : "Leads by hand off: leads are selected automatically after every search"
+  );
+  updateControls();
+}
+
 function handleDailyLimitChange() {
   dailyLimit = {
     enabled: elements.dailyLimitToggle.checked,
@@ -330,11 +345,13 @@ function renderUnresolved() {
       // are then picked by hand, with no automatic lead selection.
       const byHand = document.createElement("label");
       byHand.className = "toggle unresolved__by-hand";
-      byHand.title = "When on, Search only applies the company filter: pick the leads by hand, no lead is selected automatically";
+      byHand.title = leadsByHand
+        ? "\"Leads by hand\" is on in Settings: every Search only applies the company filter"
+        : "When on, Search only applies the company filter: pick the leads by hand, no lead is selected automatically";
       const byHandInput = document.createElement("input");
       byHandInput.type = "checkbox";
-      byHandInput.checked = manualLeads;
-      byHandInput.disabled = busy;
+      byHandInput.checked = manualLeads || leadsByHand;
+      byHandInput.disabled = busy || leadsByHand;
       byHandInput.addEventListener("change", () => setManualLeads(name, byHandInput.checked));
       const byHandText = document.createElement("span");
       byHandText.textContent = "Leads by hand";
@@ -449,9 +466,13 @@ function updateControls() {
   elements.recheckMinutesInput.disabled = busy;
   renderDailyLimit();
   renderFailedLimit();
+  elements.leadsByHandToggle.disabled = busy;
   elements.searchButton.disabled = busy || !name;
   elements.searchNextButton.disabled = busy || !(hasNext || recheckDue);
-  elements.searchAllButton.disabled = busy || !(hasNext || rechecks.length);
+  elements.searchAllButton.disabled = busy || leadsByHand || !(hasNext || rechecks.length);
+  elements.searchAllButton.title = leadsByHand
+    ? "Off while \"Leads by hand\" is on in Settings: use Search next for each company"
+    : "";
   elements.stopButton.disabled = !(batchRunning || waitingManual || pausedHidden) || stopRequested;
   elements.prevCompanyButton.disabled = busy || queue.index === 0;
   elements.nextCompanyButton.disabled = busy || !hasNext;
@@ -659,15 +680,15 @@ async function runInteractive(name, { manualLeads = false } = {}) {
 
 async function handleSearch() {
   const name = elements.companyName.value.trim();
-  if (!name || busy || !checkJobTitles()) return;
+  if (!name || busy || (!leadsByHand && !checkJobTitles())) return;
   setCompanyName(name);
-  await runInteractive(name);
+  await runInteractive(name, { manualLeads: leadsByHand });
 }
 
-// The list's Search; with the item's "Leads by hand" it only applies the
-// company filter, so no job titles are needed.
+// The list's Search; with the item's "Leads by hand" (or the one in
+// Settings) it only applies the company filter, so no job titles are needed.
 async function handleResolve(name) {
-  const manualLeads = unresolved.find((item) => isSameName(item.name, name))?.manualLeads === true;
+  const manualLeads = leadsByHand || unresolved.find((item) => isSameName(item.name, name))?.manualLeads === true;
   if (busy || (!manualLeads && !checkJobTitles())) return;
   setCompanyName(name);
   await runInteractive(name, { manualLeads });
@@ -680,7 +701,7 @@ async function searchQueued({ interactive }) {
   const { name } = company;
   setCompanyName(name);
   status.running(`Searching "${name}" (${queue.index + 1} of ${queue.companies.length})…`);
-  const result = await runOne(name, { interactive, company });
+  const result = await runOne(name, { interactive, company, manualLeads: leadsByHand });
   if (!result.fatal) {
     queue.index++;
     persistQueue();
@@ -694,7 +715,7 @@ async function searchQueued({ interactive }) {
 async function searchRecheck(entry, { interactive }) {
   setCompanyName(entry.name);
   status.running(`Rechecking "${entry.name}" (unknown emails on its first search)…`);
-  const result = await runOne(entry.name, { interactive });
+  const result = await runOne(entry.name, { interactive, manualLeads: leadsByHand });
   updateControls();
   return { name: entry.name, result };
 }
@@ -710,7 +731,7 @@ function searchNextCompany({ interactive }) {
 
 async function handleSearchNext() {
   const ready = queue.index < queue.companies.length || dueRecheck(rechecks, Date.now()) !== null;
-  if (busy || !ready || !checkJobTitles()) return;
+  if (busy || !ready || (!leadsByHand && !checkJobTitles())) return;
   await withBusy(async () => {
     const next = searchNextCompany({ interactive: true });
     if (!next) return;
@@ -735,7 +756,7 @@ async function interruptibleWait(ms, note = (left) => `Next company in ${left}s�
 // time ran out, after the company being processed. Once the file is done,
 // it waits for the rechecks still pending.
 async function handleSearchAll() {
-  if (busy || (queue.index >= queue.companies.length && !rechecks.length) || !checkJobTitles()) return;
+  if (busy || leadsByHand || (queue.index >= queue.companies.length && !rechecks.length) || !checkJobTitles()) return;
   batchRunning = true;
   const stats = { found: 0, empty: 0, failed: 0 };
   const leftForManual = [];
@@ -1045,6 +1066,7 @@ export async function initSearchControls(controlElements) {
     enabled: storedFailed?.enabled === true,
     value: clampCount(storedFailed?.value ?? FAILED_IN_A_ROW.default, FAILED_IN_A_ROW),
   };
+  leadsByHand = (await loadValue(STORAGE_KEYS.leadsByHand, false)) === true;
   elements.companyName.value = await loadValue(STORAGE_KEYS.companyName, "");
 
   elements.companyName.addEventListener("input", updateControls);
@@ -1082,6 +1104,8 @@ export async function initSearchControls(controlElements) {
   elements.failedLimitToggle.checked = failedLimit.enabled;
   elements.failedLimitToggle.addEventListener("change", handleFailedLimitChange);
   elements.failedLimitInput.addEventListener("change", handleFailedLimitChange);
+  elements.leadsByHandToggle.checked = leadsByHand;
+  elements.leadsByHandToggle.addEventListener("change", handleLeadsByHandChange);
   // Today's count starts over at midnight while the panel stays open.
   setInterval(renderDailyLimit, 60000);
   setInterval(tickRechecks, 1000);

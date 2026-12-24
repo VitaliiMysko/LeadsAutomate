@@ -19,6 +19,7 @@ Open a Sales Navigator people search, click the Leads Automate icon, and the pan
 **Stay in control**
 
 - Every action on the page is paced like a person: randomized pauses between steps, pages and companies.
+- "Leads by hand" mode: the extension only sets each company's filter, and you choose the leads yourself.
 - Optional limits: leads per company, a daily limit of new leads, and failed leads in a row per company.
 - The run stops by itself when LinkedIn reports its request limit, and you can stop it at any time.
 - Statistics show pages read, leads processed and found, and the progress of the current company. A log shows every step.
