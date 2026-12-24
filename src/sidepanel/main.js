@@ -88,6 +88,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     dailyLimitInput: $("daily-limit"),
     failedLimitToggle: $("failed-limit-toggle"),
     failedLimitInput: $("failed-limit"),
+    leadsByHandToggle: $("leads-by-hand-toggle"),
     statDaily: $("stat-daily"),
     statDailyValue: $("stat-daily-value"),
     statDailyTrack: $("stat-daily-track"),
