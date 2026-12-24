@@ -140,6 +140,7 @@ export const STORAGE_KEYS = {
   companyExportCount: "companyExportCount",
   recordLeadTitles: "recordLeadTitles",
   leadTitles: "leadTitles",
+  leadsByHand: "leadsByHand",
 };
 
 export const LOG_LIMIT = 1000;
